@@ -22,15 +22,29 @@ jobs:
         with:
           gradle-version: '8.2'
 
-      - name: Unzip project
-        run: unzip -o AiBuddy.zip
+      - name: Find and fix project
+        run: |
+          echo "Repo mein ye files hain:"
+          find . -type f -not -path './.git/*'
+          find . -iname '*.zip' -not -path './.git/*' | while read -r z; do
+            unzip -o -q "$z" -d unzipped
+          done
+          S=$(find . -name settings.gradle -not -path './.git/*' | sort -r | head -n 1)
+          if [ -z "$S" ]; then
+            echo "::error::Project nahi mila. AiBuddy zip repo mein upload karo."
+            exit 1
+          fi
+          P=$(dirname "$S")
+          echo "PROJECT=$P" >> "$GITHUB_ENV"
+          F="$P/app/src/main/java/com/aibuddy/app/FloatingService.java"
+          grep -q 'import android.speech.tts.TextToSpeech;' "$F" || sed -i '/^import android.speech\.\*;/a import android.speech.tts.TextToSpeech;' "$F"
+          grep -q 'kotlin-bom' "$P/app/build.gradle" || printf "\ndependencies {\n    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')\n}\n" >> "$P/app/build.gradle"
 
       - name: Build Android APK
-        working-directory: AiBuddy
-        run: gradle :app:assembleDebug --no-daemon --stacktrace
+        run: gradle -p "$PROJECT" :app:assembleDebug --no-daemon --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: AiBuddy-apk
-          path: AiBuddy/app/build/outputs/apk/debug/app-debug.apk
+          path: '**/build/outputs/apk/debug/*.apk'
