@@ -1,8 +1,7 @@
-name: Build Android APK
+name: Build APK
 
 on:
   push:
-    branches: [ "main" ]
   workflow_dispatch:
 
 jobs:
@@ -16,53 +15,22 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: '17'
 
-      - name: Extract and inspect project
-        run: |
-          set -e
-          rm -rf extracted
-          mkdir -p extracted
-          unzip -q -o AiBuddy_fixed.zip -d extracted
+      - name: Set up Gradle 8.2
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.2'
 
-          PROJECT_DIR=$(find extracted \( -name "settings.gradle" -o -name "settings.gradle.kts" -o -name "build.gradle" -o -name "build.gradle.kts" \) -type f -printf '%h\n' | awk '{ print length($0), $0 }' | sort -n | cut -d' ' -f2- | head -n 1)
-
-          if [ -z "$PROJECT_DIR" ]; then
-            echo "ERROR: Android project files not found inside AiBuddy_fixed.zip"
-            find extracted -maxdepth 3
-            exit 1
-          fi
-
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Using PROJECT_DIR=$PROJECT_DIR"
-          ls -la "$PROJECT_DIR"
-
-      - name: Configure SDK licenses
-        run: |
-          set -e
-          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          export ANDROID_SDK_ROOT="$ANDROID_HOME"
-          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
-          mkdir -p "$ANDROID_HOME/licenses"
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+      - name: Unzip project
+        run: unzip -o AiBuddy.zip
 
       - name: Build Android APK
-        run: |
-          set -e
-          cd "$PROJECT_DIR"
+        working-directory: AiBuddy
+        run: gradle :app:assembleDebug --no-daemon --stacktrace
 
-          if [ -f "./gradlew" ]; then
-            chmod +x ./gradlew
-            ./gradlew assembleDebug --stacktrace --warning-mode=summary
-          else
-            gradle assembleDebug --stacktrace --warning-mode=summary
-          fi
-
-      - name: Upload APK (if built)
-        if: success()
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: AiBuddy-debug-apk
-          path: "**/app/build/outputs/apk/debug/*.apk"
-          if-no-files-found: error
-          
+          name: AiBuddy-apk
+          path: AiBuddy/app/build/outputs/apk/debug/app-debug.apk
