@@ -18,18 +18,12 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Extract and inspect project
         run: |
           set -e
           rm -rf extracted
           mkdir -p extracted
           unzip -q -o AiBuddy_fixed.zip -d extracted
-
-          echo "=== Top-level extracted ==="
-          ls -la extracted
 
           PROJECT_DIR=$(find extracted \( -name "settings.gradle" -o -name "settings.gradle.kts" -o -name "build.gradle" -o -name "build.gradle.kts" \) -type f -printf '%h\n' | awk '{ print length($0), $0 }' | sort -n | cut -d' ' -f2- | head -n 1)
 
@@ -42,6 +36,15 @@ jobs:
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           echo "Using PROJECT_DIR=$PROJECT_DIR"
           ls -la "$PROJECT_DIR"
+
+      - name: Configure SDK licenses
+        run: |
+          set -e
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          mkdir -p "$ANDROID_HOME/licenses"
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
 
       - name: Build Android APK
         run: |
@@ -62,15 +65,4 @@ jobs:
           name: AiBuddy-debug-apk
           path: "**/app/build/outputs/apk/debug/*.apk"
           if-no-files-found: error
-
-      - name: Upload failure logs (if failed)
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-failure-info
-          path: |
-            extracted/**/build.gradle*
-            extracted/**/settings.gradle*
-            extracted/**/gradle.properties
-          if-no-files-found: ignore
           
