@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [ main ]
+    branches: [ "main" ]
   workflow_dispatch:
 
 jobs:
@@ -16,39 +16,61 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
 
-      - name: Extract Android project
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Extract and inspect project
         run: |
           set -e
+          rm -rf extracted
           mkdir -p extracted
           unzip -q -o AiBuddy_fixed.zip -d extracted
-          PROJECT_DIR=$(find extracted \( -name "settings.gradle" -o -name "settings.gradle.kts" \) -type f -printf '%h\n' | head -n 1)
+
+          echo "=== Top-level extracted ==="
+          ls -la extracted
+
+          PROJECT_DIR=$(find extracted \( -name "settings.gradle" -o -name "settings.gradle.kts" -o -name "build.gradle" -o -name "build.gradle.kts" \) -type f -printf '%h\n' | awk '{ print length($0), $0 }' | sort -n | cut -d' ' -f2- | head -n 1)
+
           if [ -z "$PROJECT_DIR" ]; then
-            echo "Android project not found"
-            ls -la extracted
+            echo "ERROR: Android project files not found inside AiBuddy_fixed.zip"
+            find extracted -maxdepth 3
             exit 1
           fi
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Found project at: $PROJECT_DIR"
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Using PROJECT_DIR=$PROJECT_DIR"
+          ls -la "$PROJECT_DIR"
 
       - name: Build Android APK
         run: |
           set -e
-          if [ -f "$PROJECT_DIR/gradlew" ]; then
-            chmod +x "$PROJECT_DIR/gradlew"
-            "$PROJECT_DIR/gradlew" -p "$PROJECT_DIR" assembleDebug --stacktrace
+          cd "$PROJECT_DIR"
+
+          if [ -f "./gradlew" ]; then
+            chmod +x ./gradlew
+            ./gradlew assembleDebug --stacktrace --warning-mode=summary
           else
-            gradle -p "$PROJECT_DIR" assembleDebug --stacktrace
+            gradle assembleDebug --stacktrace --warning-mode=summary
           fi
 
-      - name: Upload APK
+      - name: Upload APK (if built)
+        if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: AiBuddy-APK
+          name: AiBuddy-debug-apk
           path: "**/app/build/outputs/apk/debug/*.apk"
           if-no-files-found: error
+
+      - name: Upload failure logs (if failed)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-failure-info
+          path: |
+            extracted/**/build.gradle*
+            extracted/**/settings.gradle*
+            extracted/**/gradle.properties
+          if-no-files-found: ignore
           
