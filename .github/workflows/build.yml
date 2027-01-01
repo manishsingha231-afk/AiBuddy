@@ -24,8 +24,6 @@ jobs:
 
       - name: Find and fix project
         run: |
-          echo "Repo mein ye files hain:"
-          find . -type f -not -path './.git/*'
           find . -iname '*.zip' -not -path './.git/*' | while read -r z; do
             unzip -o -q "$z" -d unzipped
           done
@@ -41,7 +39,11 @@ jobs:
           grep -q 'kotlin-bom' "$P/app/build.gradle" || printf "\ndependencies {\n    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')\n}\n" >> "$P/app/build.gradle"
 
       - name: Build Android APK
-        run: gradle -p "$PROJECT" :app:assembleDebug --no-daemon --stacktrace
+        run: |
+          gradle -p "$PROJECT" :app:assembleDebug --no-daemon > log.txt 2>&1 && exit 0
+          echo "===== ASLI ERROR ====="
+          grep -E -A12 '^e:|error:|What went wrong' log.txt | head -n 60
+          exit 1
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
